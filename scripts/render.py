@@ -10,11 +10,13 @@ Standard library only.
     python3 scripts/render.py v0.2.0     # a specific tag
 """
 import json
+import os
 import re
 import sys
 import urllib.request
 
 REPO = "croviatrust/causari"
+LATEST_RELEASE_API = f"https://api.github.com/repos/{REPO}/releases/latest"
 TARGETS = {
     "arm_mac": "aarch64-apple-darwin",
     "x86_mac": "x86_64-apple-darwin",
@@ -25,12 +27,18 @@ TARGETS = {
 
 def get(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "causari-homebrew-tap"})
+    # Use the workflow's existing token only for the public latest-release
+    # API request. Never forward credentials to redirects or release assets.
+    if url == LATEST_RELEASE_API:
+        token = os.environ.get("GITHUB_TOKEN")
+        if token:
+            req.add_unredirected_header("Authorization", f"Bearer {token}")
     with urllib.request.urlopen(req, timeout=60) as r:
         return r.read()
 
 
 def main() -> int:
-    tag = sys.argv[1] if len(sys.argv) > 1 else json.loads(get(f"https://api.github.com/repos/{REPO}/releases/latest"))["tag_name"]
+    tag = sys.argv[1] if len(sys.argv) > 1 else json.loads(get(LATEST_RELEASE_API))["tag_name"]
     version = tag.lstrip("v")
     base = f"https://github.com/{REPO}/releases/download/{tag}"
     sums = {}

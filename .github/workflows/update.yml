@@ -22,6 +22,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: render
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/render.py ${{ inputs.tag }}
       - name: commit if changed
         run: |
