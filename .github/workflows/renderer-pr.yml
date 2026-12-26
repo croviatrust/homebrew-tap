@@ -1,0 +1,57 @@
+name: Renderer PR checks
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/renderer-pr.yml"
+      - ".github/workflows/update.yml"
+      - "scripts/render.py"
+      - "tests/test_render.py"
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Offline renderer regression tests
+        run: python3 -m unittest discover -s tests
+
+  public-release-api:
+    needs: offline
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check public latest-release metadata only
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.error
+          from scripts import render
+
+          if not os.environ.get("GITHUB_TOKEN"):
+              raise SystemExit("ERROR: workflow token not available")
+          try:
+              release = json.loads(render.get(render.LATEST_RELEASE_API))
+              if not isinstance(release.get("tag_name"), str) or not release["tag_name"]:
+                  raise ValueError("missing release tag")
+          except urllib.error.HTTPError as error:
+              raise SystemExit(f"ERROR: public release API returned HTTP {error.code}") from None
+          except Exception:
+              raise SystemExit("ERROR: public latest-release metadata check failed") from None
+          print("PASS: public latest-release metadata available with workflow token")
+          PY
